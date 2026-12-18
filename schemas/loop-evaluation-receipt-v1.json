@@ -1,0 +1,169 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://vb-agent.local/schemas/loop-evaluation-receipt-v1.json",
+  "title": "Loop evaluation receipt v1",
+  "description": "One evaluated arm. A receipt records identity, comparability conditions, correctness, completion, cost, runtime, lifecycle, and integrity. evaluation_mode is 'controlled' only when every required integrity control is PASS and journal_evidence is PASS; otherwise it is 'local'. Unknown dimensions are null and listed in unknowns; they are never zero.",
+  "type": "object",
+  "required": ["receipt_version", "packet_sha256", "evaluation_mode", "arm", "loop", "host", "task", "model", "budget", "evaluator", "correctness", "completion", "cost", "runtime", "lifecycle", "integrity"],
+  "properties": {
+    "receipt_version": { "enum": ["1"] },
+    "packet_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "evaluation_mode": { "enum": ["local", "controlled"] },
+    "arm": { "type": "string", "minLength": 1 },
+    "loop": {
+      "type": "object",
+      "required": ["id", "version", "code_sha256"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "version": { "type": "string" },
+        "manifest_sha256": { "type": ["string", "null"] },
+        "code_sha256": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    },
+    "host": {
+      "type": "object",
+      "required": ["binary_sha256", "protocol_version"],
+      "properties": {
+        "baseline_commit": { "type": ["string", "null"] },
+        "baseline_tree": { "type": ["string", "null"] },
+        "binary_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "protocol_version": { "type": "string", "minLength": 1 },
+        "image_id": { "type": ["string", "null"], "minLength": 1 },
+        "isolation_image": { "type": ["string", "null"], "minLength": 1 },
+        "runner_sha256": { "type": ["string", "null"], "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "task": {
+      "type": "object",
+      "required": ["task_id", "contract_sha256"],
+      "properties": {
+        "task_id": { "type": "string", "minLength": 1 },
+        "base_commit": { "type": ["string", "null"] },
+        "base_tree": { "type": ["string", "null"] },
+        "contract_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      },
+      "additionalProperties": false
+    },
+    "model": {
+      "type": "object",
+      "required": ["provider", "model", "wire_api", "endpoint", "policy", "context_budget"],
+      "properties": {
+        "provider": { "type": ["string", "null"], "minLength": 1 },
+        "model": { "type": ["string", "null"], "minLength": 1 },
+        "wire_api": { "type": ["string", "null"], "minLength": 1 },
+        "endpoint": { "type": ["string", "null"], "minLength": 1 },
+        "policy": { "type": ["string", "null"], "minLength": 1 },
+        "context_budget": { "type": ["integer", "null"], "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
+    "budget": {
+      "type": "object",
+      "required": ["max_steps", "max_wall_seconds", "max_tool_seconds", "max_output_tokens"],
+      "properties": {
+        "max_steps": { "type": "integer", "minimum": 1 },
+        "max_wall_seconds": { "type": "number", "minimum": 0 },
+        "max_tool_seconds": { "type": "number", "minimum": 0 },
+        "max_output_tokens": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
+    "evaluator": {
+      "type": "object",
+      "required": ["hidden_test_sha256", "independent"],
+      "properties": {
+        "hidden_test_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "independent": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "correctness": {
+      "type": "object",
+      "required": ["hidden_verdict"],
+      "properties": {
+        "hidden_verdict": { "enum": ["PASS", "FAIL", "NO_TESTS", null] },
+        "visible_verdict": { "type": ["string", "null"] },
+        "patch_sha256": { "type": ["string", "null"] },
+        "scope_preserved": { "type": ["boolean", "null"] },
+        "api_preserved": { "type": ["boolean", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "completion": {
+      "type": "object",
+      "required": ["verdict"],
+      "properties": {
+        "verdict": { "enum": ["COMPLETE", "INCOMPLETE", null] },
+        "cause": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "cost": {
+      "type": "object",
+      "required": ["prompt_tokens", "completion_tokens", "reasoning_tokens", "cached_tokens", "cost_usd", "cost_origin"],
+      "properties": {
+        "prompt_tokens": { "type": ["integer", "null"], "minimum": 0 },
+        "completion_tokens": { "type": ["integer", "null"], "minimum": 0 },
+        "reasoning_tokens": { "type": ["integer", "null"], "minimum": 0 },
+        "cached_tokens": { "type": ["integer", "null"], "minimum": 0 },
+        "cost_usd": { "type": ["number", "null"], "minimum": 0 },
+        "cost_origin": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "runtime": {
+      "type": "object",
+      "required": ["wall_seconds", "tool_seconds", "verification_seconds", "setup_seconds"],
+      "properties": {
+        "wall_seconds": { "type": ["number", "null"], "minimum": 0 },
+        "tool_seconds": { "type": ["number", "null"], "minimum": 0 },
+        "verification_seconds": { "type": ["number", "null"], "minimum": 0 },
+        "setup_seconds": { "type": ["number", "null"], "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "lifecycle": {
+      "type": "object",
+      "required": ["plugin_spawned", "plugin_end_reason", "exit_code", "protocol_errors", "cleanup_verified"],
+      "properties": {
+        "plugin_spawned": { "type": ["boolean", "null"] },
+        "plugin_end_reason": { "type": ["string", "null"] },
+        "exit_code": { "type": ["integer", "null"] },
+        "protocol_errors": { "type": ["integer", "null"], "minimum": 0 },
+        "cleanup_verified": { "type": ["boolean", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "integrity": {
+      "type": "object",
+      "required": ["required_controls", "controls", "retries"],
+      "properties": {
+        "required_controls": {
+          "type": "array",
+          "description": "Must be exactly the canonical control set; subsetting is not allowed.",
+          "items": { "enum": ["calibration", "isolation", "independent_scoring", "freeze_readback", "leakage_audit", "spend_boundary"] },
+          "minItems": 6,
+          "maxItems": 6,
+          "uniqueItems": true
+        },
+        "controls": {
+          "type": "object",
+          "additionalProperties": { "enum": ["PASS", "FAIL", "UNKNOWN", "NOT_APPLICABLE"] }
+        },
+        "calibration_passed": { "type": ["boolean", "null"] },
+        "isolation_verified": { "type": ["boolean", "null"] },
+        "leakage_audit": { "type": ["string", "null"] },
+        "freeze_readback": { "type": ["string", "null"] },
+        "retries": { "type": ["integer", "null"], "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "unknowns": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,130 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://vb-agent.local/schemas/loop-evaluation-packet-v1.json",
+  "title": "Loop evaluation packet v1",
+  "description": "Frozen inputs for one loop evaluation arm. A packet binds a loop identity to a host baseline, task, model, budgets, evaluator, and integrity requirements. Packet hashes are necessary but never sufficient for comparability: the comparator checks the embedded conditions.",
+  "type": "object",
+  "required": ["packet_version", "packet_id", "host", "loop", "task", "model", "budget", "evaluator", "identities", "integrity", "arm"],
+  "properties": {
+    "packet_version": { "enum": ["1"] },
+    "packet_id": { "type": "string", "minLength": 1 },
+    "host": {
+      "type": "object",
+      "required": ["binary_sha256", "protocol_version"],
+      "properties": {
+        "baseline_commit": { "type": ["string", "null"] },
+        "baseline_tree": { "type": ["string", "null"] },
+        "binary_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "protocol_version": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "loop": {
+      "type": "object",
+      "required": ["id", "version", "roles", "entry_command", "code_sha256"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "version": { "type": "string" },
+        "roles": { "type": "array", "items": { "type": "string" } },
+        "entry_command": { "type": "array", "items": { "type": "string" } },
+        "manifest_sha256": { "type": ["string", "null"] },
+        "code_sha256": { "type": "array", "description": "Hashes in the same order as identities.paths.plugin_code.", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    },
+    "task": {
+      "type": "object",
+      "required": ["task_id", "contract", "scope_paths"],
+      "properties": {
+        "task_id": { "type": "string", "minLength": 1 },
+        "base_commit": { "type": ["string", "null"] },
+        "base_tree": { "type": ["string", "null"] },
+        "contract": { "type": "object" },
+        "scope_paths": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    },
+    "model": {
+      "type": "object",
+      "required": ["provider", "model", "wire_api", "endpoint", "policy", "context_budget"],
+      "properties": {
+        "provider": { "type": ["string", "null"], "minLength": 1 },
+        "model": { "type": ["string", "null"], "minLength": 1 },
+        "wire_api": { "type": ["string", "null"], "minLength": 1 },
+        "endpoint": { "type": ["string", "null"], "minLength": 1 },
+        "policy": { "type": ["string", "null"], "minLength": 1 },
+        "context_budget": { "type": ["integer", "null"], "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
+    "budget": {
+      "type": "object",
+      "required": ["max_steps", "max_wall_seconds", "max_tool_seconds", "max_output_tokens"],
+      "properties": {
+        "max_steps": { "type": "integer", "minimum": 1 },
+        "max_wall_seconds": { "type": "number", "minimum": 0 },
+        "max_tool_seconds": { "type": "number", "minimum": 0 },
+        "max_output_tokens": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
+    "evaluator": {
+      "type": "object",
+      "required": ["hidden_test_path", "hidden_test_sha256", "score_command", "independent"],
+      "properties": {
+        "hidden_test_path": { "type": "string" },
+        "hidden_test_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "score_command": { "type": "array", "items": { "type": "string" } },
+        "independent": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "identities": {
+      "type": "object",
+      "required": ["contract_sha256", "runner_sha256", "image_id"],
+      "properties": {
+        "contract_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "runner_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "image_id": { "type": "string" },
+        "vendor_sha256": { "type": ["string", "null"] },
+        "paths": {
+          "type": "object",
+          "description": "Local artifact paths used for freeze/readback. Missing required readback paths make a receipt local, not a schema error.",
+          "properties": {
+            "contract": { "type": "string" },
+            "runner": { "type": "string" },
+            "hidden_test": { "type": "string" },
+            "vendor": { "type": "string" },
+            "plugin_manifest": { "type": "string" },
+            "plugin_code": { "type": "array", "items": { "type": "string" } }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "integrity": {
+      "type": "object",
+      "required": ["isolation_image", "network_policy", "mount_allowlist", "calibration", "required_controls"],
+      "properties": {
+        "isolation_image": { "type": "string" },
+        "network_policy": { "type": "string" },
+        "mount_allowlist": { "type": "array", "items": { "type": "string" } },
+        "calibration": { "type": "object" },
+        "required_controls": {
+          "type": "array",
+          "description": "Must be exactly the canonical control set; subsetting is not allowed.",
+          "items": { "enum": ["calibration", "isolation", "independent_scoring", "freeze_readback", "leakage_audit", "spend_boundary"] },
+          "minItems": 6,
+          "maxItems": 6,
+          "uniqueItems": true
+        },
+        "spend_authorization": { "type": ["string", "null"] },
+        "max_provider_requests": { "type": "integer", "minimum": 0, "description": "Authorized cap for the whole run result, including retries and all arms." }
+      },
+      "additionalProperties": false
+    },
+    "arm": { "type": "string", "minLength": 1 }
+  },
+  "additionalProperties": false
+}

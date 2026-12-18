@@ -1,0 +1,12 @@
+{
+  "head": "53821133db6a0312635751ad1343ce2c2f5dab52",
+  "branch": "sol-fixes-20261108",
+  "files": [
+    {"name": "ADR-0001-single-reconciliation-transition.md", "sha256": "f27d1162537830f0e0ac7be0aa49f567899310b594bc9bc8372b7cad0de7802a", "lines": 131},
+    {"name": "RECONCILIATION_RESEARCH_20261109.md", "sha256": "971917fafaef77eac5d8e916c3475e8ded8ea9550d4296dfb8ee6a29596d188d", "lines": 63}
+  ],
+  "frozen_at": "2026-11-09",
+  "status": "reviewed v3 (post Sol re-gate REJECT corrections F1-F2)",
+  "untracked_at_freeze": true,
+  "v2_preserved_hashes": {"ADR": "ed49d659de3c275ba5e16477d456a7887fd1dad752102c9e5f5c3f07f2e98c52", "research": "bf5e8c468f989951f59f8b68b1c201559021559ac09e378701c96bc34b330293"}
+}

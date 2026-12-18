@@ -1,0 +1,55 @@
+# Shipped provider profiles for vb-agent (PA-1 Core).
+#
+# Select a profile with:
+#   vb-agent --config examples/provider-profiles.yaml --profile <name> ...
+#
+# API keys are read strictly from the named process environment variable
+# (`api_key_env`); never place secret values in this file.
+# Antigravity remains external-worker-only (never an in-binary provider).
+#
+# Chat-completions streaming (PA-1b) is opt-in per profile with
+# `provider.stream: true` on the Chat wire only (default off; refused for
+# SIWC/auth=siwc, wire=responses, and mock). No shipped profile below
+# enables it — enable per endpoint only after live qualification of that
+# endpoint's SSE + stream_options.include_usage support.
+
+version: 1
+profile: mock
+
+profiles:
+  mock:
+    provider:
+      kind: mock
+
+  subq:
+    provider:
+      kind: openai
+      base_url: "https://api.subq.ai/v1"
+      model: "subq-savant-1.4"
+      wire: chat
+      api_key_env: SUBQ_API_KEY
+
+  openrouter:
+    provider:
+      kind: openai
+      base_url: "https://openrouter.ai/api/v1"
+      model: "nvidia/nemotron-3.5-lightning:free"
+      wire: chat
+      api_key_env: OPENROUTER_API_KEY
+
+  gemini-api:
+    provider:
+      kind: openai
+      base_url: "https://generativelanguage.googleapis.com/v1beta/openai"
+      model: "gemini-3.5-flash-lite"
+      wire: chat
+      api_key_env: GEMINI_API_KEY
+
+  siwc-chatgpt:
+    provider:
+      auth: siwc
+      wire: responses
+      base_url: "https://api.openai.com/v1"
+      # Catalog-driven: no pinned model. Sign in with `vb-agent auth siwc sign-in`,
+      # list visible slugs with `vb-agent --list-models --config examples/provider-profiles.yaml --profile siwc-chatgpt`,
+      # and pass an explicit `--model <slug>` on run/ask.

@@ -1,0 +1,14 @@
+{
+  "id": "keyless-ring",
+  "version": "0.1.0",
+  "protocol_version": "1",
+  "roles": ["web_search", "web_extract"],
+  "backend": "subprocess",
+  "entry": {
+    "command": ["python3", "keyless_ring.py"]
+  },
+  "api_key_env": [],
+  "endpoints": [
+    "https://mcp.exa.ai/mcp"
+  ]
+}

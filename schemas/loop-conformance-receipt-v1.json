@@ -1,0 +1,64 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://vb-agent.local/schemas/loop-conformance-receipt-v1.json",
+  "title": "Loop conformance receipt v1",
+  "description": "Protocol conformance evidence, independent of task quality. The check report is referenced by hash and verdict; its schema is not frozen here. task_quality_claimed is always false.",
+  "type": "object",
+  "required": ["conformance_version", "loop", "host", "plugin_check", "real_host_smoke", "regressions", "verdict", "task_quality_claimed"],
+  "properties": {
+    "conformance_version": { "enum": ["1"] },
+    "loop": {
+      "type": "object",
+      "required": ["id", "version", "code_sha256"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "version": { "type": "string" },
+        "manifest_sha256": { "type": ["string", "null"] },
+        "code_sha256": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    },
+    "host": {
+      "type": "object",
+      "required": ["protocol_version"],
+      "properties": {
+        "baseline_commit": { "type": ["string", "null"] },
+        "protocol_version": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "plugin_check": {
+      "type": "object",
+      "required": ["verdict", "report_sha256", "diagnostic_count"],
+      "properties": {
+        "verdict": { "enum": ["PASS", "FAIL"] },
+        "report_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "diagnostic_count": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "real_host_smoke": {
+      "type": "object",
+      "required": ["journal_sha256", "expected_sequence", "protocol_errors"],
+      "properties": {
+        "journal_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "expected_sequence": { "type": "array", "items": { "type": "string" } },
+        "protocol_errors": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "regressions": {
+      "type": "object",
+      "required": ["command", "passed", "failed"],
+      "properties": {
+        "command": { "type": "string" },
+        "passed": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "verdict": { "enum": ["CONFORMANT", "NONCONFORMANT", "UNKNOWN"] },
+    "task_quality_claimed": { "enum": [false] }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,54 @@
+{
+ "sess-1797551420-751597500-p4148-0.jsonl": {
+  "runs": 1,
+  "rounds": 18,
+  "wall_receipt_s": 142,
+  "span_s": 135,
+  "prompt_tokens": 3119342,
+  "completion_tokens": 4716,
+  "cache_read_tokens": 2686208,
+  "cache_frac": 0.861,
+  "max_prompt": 375668,
+  "max_est_prompt": 342246,
+  "compactions": 0
+ },
+ "sess-1797553077-807629200-p25492-0.jsonl": {
+  "runs": 19,
+  "rounds": 154,
+  "wall_receipt_s": 3128,
+  "span_s": 4019,
+  "prompt_tokens": 202090872,
+  "completion_tokens": 52184,
+  "cache_read_tokens": 198139264,
+  "cache_frac": 0.98,
+  "max_prompt": 2520850,
+  "max_est_prompt": 2107118,
+  "compactions": 1
+ },
+ "sess-1797550921-851666100-p6780-0.jsonl": {
+  "runs": 1,
+  "rounds": 25,
+  "wall_receipt_s": 250,
+  "span_s": 245,
+  "prompt_tokens": 4608753,
+  "completion_tokens": 18937,
+  "cache_read_tokens": 4060416,
+  "cache_frac": 0.881,
+  "max_prompt": 487724,
+  "max_est_prompt": 446403,
+  "compactions": 0
+ },
+ "sess-1797558494-876838400-p18448-0.jsonl": {
+  "runs": 48,
+  "rounds": 574,
+  "wall_receipt_s": 4323,
+  "span_s": 5152,
+  "prompt_tokens": 168780260,
+  "completion_tokens": 111909,
+  "cache_read_tokens": 157178240,
+  "cache_frac": 0.931,
+  "max_prompt": 459778,
+  "max_est_prompt": 376279,
+  "compactions": 37
+ }
+}

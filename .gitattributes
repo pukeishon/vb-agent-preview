@@ -1,0 +1,6 @@
+# Fixture bytes are part of the test contract: src/trace_fold.rs pins the
+# SHA-256 of fixtures/hermes-coding-excerpt-20261113-a01.json, so the working
+# tree must hold exactly the committed bytes on every platform. Without this,
+# a Windows checkout rewrites LF as CRLF and the pinned digest no longer
+# matches (six trace_fold tests fail on windows-latest).
+src/fixtures/** -text

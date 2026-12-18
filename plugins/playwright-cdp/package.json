@@ -1,0 +1,16 @@
+{
+  "name": "vb-agent-playwright-cdp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Optional external W4 web_browser adapter for VB-Agent using Playwright-owned headless Chromium and direct CDP.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.63.0"
+  }
+}

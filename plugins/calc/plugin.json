@@ -1,0 +1,26 @@
+{
+  "id": "calc",
+  "version": "0.1.0",
+  "protocol_version": "1",
+  "roles": ["tool"],
+  "backend": "subprocess",
+  "entry": {"command": ["python3", "calc.py"]},
+  "tools": [
+    {
+      "name": "add",
+      "description": "Add two integers.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "a": {"type": "integer"},
+          "b": {"type": "integer"},
+          "sleep_ms": {"type": "integer", "description": "Optional delay."}
+        },
+        "required": ["a", "b"]
+      }
+    }
+  ],
+  "capabilities": [
+    {"name": "math.add", "version": "1.2.0", "tool": "add", "description": "Integer addition."}
+  ]
+}

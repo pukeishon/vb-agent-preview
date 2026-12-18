@@ -1,0 +1,21 @@
+{
+  "id": "poc-tool-wordcount",
+  "version": "0.1.0",
+  "protocol_version": "1",
+  "roles": ["tool"],
+  "backend": "subprocess",
+  "entry": {"command": ["python3", "tool.py"]},
+  "tools": [
+    {
+      "name": "word_count",
+      "description": "Count words, characters, and lines of a text string. Stateless and read-only.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "text": {"type": "string", "description": "The text to analyze."}
+        },
+        "required": ["text"]
+      }
+    }
+  ]
+}

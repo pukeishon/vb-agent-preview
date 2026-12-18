@@ -1,0 +1,80 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            timeout: 15
+          - os: windows-latest
+            timeout: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          # Persist dependency artifacts even when a test job fails, so a
+          # flaky gate cannot keep every subsequent run cold.
+          cache-on-failure: true
+
+      - name: Format check (advisory until the accepted baseline is formatted)
+        continue-on-error: true
+        run: cargo fmt --all -- --check
+
+      - name: Clippy (advisory until existing warnings are addressed)
+        continue-on-error: true
+        run: cargo clippy --locked --all-targets
+
+      - name: Test
+        if: runner.os != 'Windows'
+        run: cargo test --locked --all-targets -- --test-threads=1
+
+      - name: Test Windows library
+        if: runner.os == 'Windows'
+        run: cargo test --locked --lib -- --test-threads=2
+
+      - name: Test Windows remaining targets
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Keep process-lifecycle integration tests serial. Select benchmark
+          # targets by name if present; --benches would also repeat the lib.
+          $metadata = cargo metadata --locked --no-deps --format-version 1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $targets = ($metadata | ConvertFrom-Json).packages.targets
+          $selection = @('--bins', '--test', '*', '--examples')
+          if ($targets | Where-Object { $_.kind -contains 'bench' }) {
+            $selection += @('--bench', '*')
+          }
+          cargo test --locked --no-fail-fast @selection -- --test-threads=1
+          exit $LASTEXITCODE

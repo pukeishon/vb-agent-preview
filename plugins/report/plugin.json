@@ -1,0 +1,28 @@
+{
+  "id": "report",
+  "version": "0.1.0",
+  "protocol_version": "1",
+  "roles": ["tool"],
+  "backend": "subprocess",
+  "entry": {"command": ["python3", "report.py"]},
+  "tools": [
+    {
+      "name": "compose",
+      "description": "Compose a report, calling math.add through the host.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "text": {"type": "string"},
+          "sleep_ms": {"type": "integer", "description": "Forwarded to the nested call."}
+        },
+        "required": ["text"]
+      }
+    }
+  ],
+  "capabilities": [
+    {"name": "report.compose", "version": "0.3.0", "tool": "compose"}
+  ],
+  "dependencies": [
+    {"capability": "math.add", "requirement": ">=1.0.0"}
+  ]
+}

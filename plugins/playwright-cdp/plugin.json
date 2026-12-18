@@ -1,0 +1,32 @@
+{
+  "id": "playwright-cdp",
+  "version": "0.1.0",
+  "protocol_version": "1",
+  "roles": ["web_browser"],
+  "backend": "subprocess",
+  "entry": {
+    "command": ["node", "adapter.mjs"]
+  },
+  "api_key_env": [],
+  "endpoints": [],
+  "browser_capabilities": {
+    "engine": "chromium",
+    "supports_request_interception": true,
+    "interception_scope": [
+      "document",
+      "redirect",
+      "subresource",
+      "xhr_fetch",
+      "form_post",
+      "websocket_handshake"
+    ],
+    "supports_network_telemetry": true,
+    "supports_download_control": true,
+    "supports_ax_snapshot": true,
+    "supports_screenshot": true,
+    "supports_js_eval": true,
+    "supports_owned_launch": true,
+    "supports_attach_cdp": true,
+    "supports_isolated_profiles": true
+  }
+}

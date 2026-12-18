@@ -1,0 +1,11 @@
+{
+  "id": "fixture-web",
+  "version": "0.1.0",
+  "protocol_version": "1",
+  "roles": ["web_search", "web_extract"],
+  "backend": "subprocess",
+  "entry": {
+    "command": ["python3", "web_fixture.py"]
+  },
+  "api_key_env": ["VB_FIXTURE_WEB_API_KEY"]
+}

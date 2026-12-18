@@ -1,0 +1,8 @@
+{
+  "id": "poc-batch-loop",
+  "version": "0.1.0",
+  "protocol_version": "1",
+  "roles": ["loop"],
+  "backend": "subprocess",
+  "entry": {"command": ["python3", "loop.py"]}
+}

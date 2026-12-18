@@ -1,0 +1,42 @@
+[package]
+name = "vb-agent"
+version = "0.2.0"
+edition = "2021"
+description = "Verifiable Backtrack v2 — bounded coding agent with selectable loop strategies"
+
+[[bin]]
+name = "vb-agent"
+path = "src/main.rs"
+
+[[bin]]
+name = "vb-web-browser-fixture"
+path = "src/bin/vb_web_browser_fixture.rs"
+test = false
+doctest = false
+
+[lib]
+name = "vb_agent"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+libc = "0.2"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "gzip", "deflate"] }
+tokio = { version = "1", features = ["rt", "time", "macros", "net", "signal"] }
+semver = "1"
+sha2 = "0.10"
+dom_smoothie = "0.18.2"
+htmd = "0.5.5"
+pdf-extract = "0.10.0"
+jsonwebtoken = "9.3.1"
+base64 = "0.22.1"
+getrandom = "0.3.4"
+rustyline = { version = "19.0.0", default-features = false, features = ["custom-bindings"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = ["Win32_Security_Cryptography", "Win32_Foundation"] }
+
+[dev-dependencies]
+tempfile = "3"
