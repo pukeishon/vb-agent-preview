@@ -73,6 +73,8 @@ impl SessionKind {
 #[derive(Debug, Default)]
 pub(crate) struct CprScanner {
     carry: Vec<u8>,
+    mode_tail: Vec<u8>,
+    win32_input: bool,
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -80,13 +82,46 @@ impl CprScanner {
     pub(crate) fn new() -> Self {
         Self {
             carry: Vec::with_capacity(CPR_QUERY.len() - 1),
+            mode_tail: Vec::new(),
+            win32_input: false,
         }
+    }
+
+    /// Whether the application has enabled Win32 input mode (`ESC[?9001h`)
+    /// without disabling it since. Under that mode the pseudoconsole input
+    /// pipe parses `ESC[Vk;Sc;Uc;Kd;Cs;Rc_` key records, so a raw
+    /// `ESC[1;1R` reply is malformed there and leaves the parser in a half
+    /// state that swallows the bytes after it.
+    pub(crate) fn win32_input(&self) -> bool {
+        self.win32_input
+    }
+
+    fn track_win32_input(&mut self, bytes: &[u8]) {
+        const ON: &[u8] = b"\x1b[?9001h";
+        const OFF: &[u8] = b"\x1b[?9001l";
+        let mut window = std::mem::take(&mut self.mode_tail);
+        window.extend_from_slice(bytes);
+        let mut i = 0usize;
+        while i + ON.len() <= window.len() {
+            if &window[i..i + ON.len()] == ON {
+                self.win32_input = true;
+                i += ON.len();
+            } else if &window[i..i + OFF.len()] == OFF {
+                self.win32_input = false;
+                i += OFF.len();
+            } else {
+                i += 1;
+            }
+        }
+        let keep = window.len().saturating_sub(ON.len() - 1);
+        self.mode_tail = window[keep..].to_vec();
     }
 
     pub(crate) fn scan(&mut self, chunk: &[u8]) -> usize {
         let mut combined = Vec::with_capacity(self.carry.len() + chunk.len());
         combined.extend_from_slice(&self.carry);
         combined.extend_from_slice(chunk);
+        self.track_win32_input(&combined);
 
         let mut count = 0usize;
         let mut i = 0usize;
@@ -337,6 +372,24 @@ fn drain_stream<R: Read>(mut r: R, shared: Arc<Mutex<Shared>>, stdout: bool) {
     }
 }
 
+/// Encode terminal-generated text as Win32-input-mode key records
+/// (`ESC[Vk;Sc;Uc;Kd;Cs;Rc_`) - the only form a pseudoconsole in that mode
+/// parses. A raw text reply there starts a key record that the `R` terminator
+/// never completes.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn win32_input_records(text: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    for ch in text.chars() {
+        let (vk, uc) = match ch {
+            '[' => (219u32, 91u32),
+            ';' => (186u32, 59u32),
+            c => (c as u32, c as u32),
+        };
+        out.extend_from_slice(format!("\x1b[{vk};0;{uc};1;0;1_").as_bytes());
+    }
+    out
+}
+
 #[cfg(windows)]
 fn drain_pty_stream<R: Read>(
     mut r: R,
@@ -356,10 +409,17 @@ fn drain_pty_stream<R: Read>(
                 let chunk = &buf[..n];
                 let replies = cpr.scan(chunk);
                 if replies > 0 {
+                    // Under Win32 input mode the pipe only parses key records,
+                    // so the reply is encoded for that mode; otherwise plain.
+                    let reply: Vec<u8> = if cpr.win32_input() {
+                        win32_input_records("\x1b[1;1R")
+                    } else {
+                        CPR_REPLY.to_vec()
+                    };
                     let mut w_guard = lock(&stdin);
                     if let Some(w) = w_guard.as_mut() {
                         for _ in 0..replies {
-                            if w.write_all(CPR_REPLY).is_err() {
+                            if w.write_all(&reply).is_err() {
                                 break;
                             }
                         }
@@ -793,13 +853,24 @@ impl SessionRegistry {
                 (SessionState::SettlementUnknown, false)
             }
         } else {
+            // Record the cause before killing. The exit observer only records
+            // into Running, so observing our own kill can no longer relabel
+            // the expiry as a natural Exited(code) - which happened on Windows,
+            // where the killed process's exit is reported immediately.
+            let cause = if expiry_state == SessionState::TimedOut {
+                SessionState::TimedOut
+            } else {
+                SessionState::Killed
+            };
+            {
+                let mut sh = lock(&s.shared);
+                if sh.state == SessionState::Running {
+                    sh.state = cause;
+                }
+            }
             let settled = lock(&s.child).terminate_and_settle(SETTLE_WINDOW);
             if settled {
-                if expiry_state == SessionState::TimedOut {
-                    (SessionState::TimedOut, true)
-                } else {
-                    (SessionState::Killed, true)
-                }
+                (cause, true)
             } else {
                 (SessionState::SettlementUnknown, false)
             }
@@ -1234,6 +1305,30 @@ mod tests {
     }
 
     #[test]
+    fn cpr_scanner_tracks_win32_input_mode_across_chunks() {
+        let mut s = CprScanner::new();
+        assert!(!s.win32_input());
+        s.scan(b"\x1b[?90");
+        assert!(!s.win32_input(), "partial mode sequence must not flip the flag");
+        s.scan(b"01hrest");
+        assert!(s.win32_input());
+        s.scan(b"\x1b[?9001l");
+        assert!(!s.win32_input());
+        // A CPR query is still counted while the mode stream is tracked.
+        let mut s = CprScanner::new();
+        assert_eq!(s.scan(b"\x1b[6n\x1b[?9001h"), 1);
+        assert!(s.win32_input());
+    }
+
+    #[test]
+    fn win32_input_records_encode_each_character() {
+        assert_eq!(
+            String::from_utf8(win32_input_records("\x1b[1;1R")).unwrap(),
+            "\x1b[27;0;27;1;0;1_\x1b[219;0;91;1;0;1_\x1b[49;0;49;1;0;1_\x1b[186;0;59;1;0;1_\x1b[49;0;49;1;0;1_\x1b[82;0;82;1;0;1_"
+        );
+    }
+
+    #[test]
     fn spawn_failure_is_typed() {
         let tmp = tempfile::tempdir().unwrap();
         let reg = SessionRegistry::new();
@@ -1246,14 +1341,23 @@ mod tests {
     #[test]
     fn idle_expiry_terminates_and_reports_timed_out() {
         let tmp = tempfile::tempdir().unwrap();
-        let reg = SessionRegistry::with_limits(Duration::from_millis(100), Duration::from_secs(3600));
-        let info = reg.start(spec(vec!["python3".into(), "-u".into(), "-c".into(), "import sys\nfor line in sys.stdin:\n    exec(line, {})\n".into()], tmp.path().to_path_buf())).unwrap();
+        // EOF must not let the child exit on its own before the idle kill.
+        // Allow for interpreter startup on hosted Windows.
+        #[cfg(windows)]
+        let idle = Duration::from_millis(500);
+        #[cfg(not(windows))]
+        let idle = Duration::from_millis(100);
+        let argv = vec![
+            "python3".into(), "-u".into(), "-c".into(),
+            "import os, time\nprint(os.getpid())\ntime.sleep(120)\n".into(),
+        ];
+        let reg = SessionRegistry::with_limits(idle, Duration::from_secs(3600));
+        let info = reg.start(spec(argv, tmp.path().to_path_buf())).unwrap();
         let cancel = CancellationToken::new();
-        reg.write(&info.session_id, b"import os; print(os.getpid())\n", "testhash").unwrap();
         let read = reg.read(&info.session_id, None, None, 4096, Duration::from_secs(5), &cancel).unwrap();
         let text = String::from_utf8_lossy(&read.stdout.bytes).into_owned();
         let pid: u32 = text.trim().lines().next().unwrap_or("").trim().parse().expect("pid");
-        std::thread::sleep(Duration::from_millis(300));
+        std::thread::sleep(idle + Duration::from_millis(200));
         let list = reg.list();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].state, SessionState::TimedOut);

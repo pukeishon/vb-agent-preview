@@ -1694,7 +1694,14 @@ fn checklist_default_cli_commits_settlement_and_restores_wire_context() {
         .args(["--verify", "--", "git", "version"]).output().unwrap();
     let identity = parse_run_identity(&stderr(&out));
     let requests = first.requests.lock().unwrap();
-    assert_eq!(out.status.code(), Some(1), "all checked must not bypass discriminating verification");
+    // Ordinary --verify runs observe improvement but no longer require it
+    // (7a90d98): a green baseline with no red-to-green transition still
+    // completes. The checklist settlement below is what this test pins.
+    assert_eq!(out.status.code(), Some(0), "green baseline completes: {}\n{}", stdout(&out), stderr(&out));
+    let journal = Journal::read_entries(Path::new(identity["journal_path"].as_str().unwrap())).unwrap();
+    assert!(journal.iter().any(|e| e.kind == "VERIFIER" && e.payload["verdict"] == "PASS"
+        && e.payload["step_exits"]["verify"] == 0 && e.payload["improved"] == false),
+        "a completed checklist must still pass independent verification");
     assert_eq!(requests.len(), 2, "{} {}", stdout(&out), stderr(&out));
     assert!(requests[0]["tools"].as_array().unwrap().iter().any(|t| t["function"]["name"] == "task_plan"),
         "persistent CLI session must advertise task_plan by default");
@@ -1754,6 +1761,31 @@ fn checklist_default_cli_commits_settlement_and_restores_wire_context() {
     assert_eq!(commits.len(), 2, "read does not change the revision");
     assert_eq!(commits[1]["tool_call_id"], "checklist-clear");
     assert_eq!(commits[1]["items"], json!([]));
+}
+
+#[test]
+fn completed_checklist_cannot_bypass_failing_verification() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("repo");
+    make_repo(&repo);
+    let server = LocalMockServer::start(vec![
+        chat_tool_reply("checklist-write", "task_plan", json!({
+            "items": [{"text":"Inspect the fixture", "status":"completed"}]
+        })),
+        chat_text_reply("Verification remains separate."),
+    ]);
+    let out = openai_cli_cmd(&repo, &server.url, "2")
+        .arg("--session-dir").arg(tmp.path().join("sessions"))
+        .args(["--verify", "--", "git", "rev-parse", "--verify", "refs/heads/absent"])
+        .output().unwrap();
+    assert_eq!(out.status.code(), Some(1), "all checked must not bypass verification: {}", stderr(&out));
+    let identity = parse_run_identity(&stderr(&out));
+    let log = fs::read_to_string(identity["session_path"].as_str().unwrap()).unwrap();
+    assert!(log.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()).any(|r|
+        r["kind"] == "task_plan_committed" && r["items"][0]["status"] == "completed"));
+    let journal = Journal::read_entries(Path::new(identity["journal_path"].as_str().unwrap())).unwrap();
+    assert!(journal.iter().any(|e| e.kind == "VERIFIER" && e.payload["verdict"] == "FAIL"
+        && e.payload["step_exits"]["verify"] == 128));
 }
 
 #[test]
@@ -3306,8 +3338,8 @@ fn f1_write_failure_gates_dispatch_and_completion_and_prevents_seq_gap() {
         let post = SessionStore::open_for_resume(&sessions, probe_id, &repo).unwrap();
         let delta = usize::try_from(post.committed_seq().saturating_sub(pre_seq)).unwrap();
         assert_eq!(
-            delta, 1,
-            "resuming a terminal session under NewRequest must persist exactly 1 pre-dispatch Q2 record"
+            delta, 2,
+            "resuming a terminal session under NewRequest must persist exactly the pre-dispatch Q2 record plus the baseline instruction"
         );
         delta
     };
@@ -4628,12 +4660,15 @@ fn req10_roomy_resume_matches_exact_replacement_plus_suffix() {
         expected_replacement[0].clone(),
         expected_replacement[1].clone(),
         suffix_msg,
+        // This fixture never authorizes the verifier. Capture appends exactly
+        // one durable host instruction after the restored suffix.
+        json!({"role":"user", "content":"[HOST BASELINE] Captured before any edit (setup calibration, not agent work). Failing baseline steps: v (exit -1)."}),
     ];
     let sent = &reqs[0].messages;
     assert_eq!(
         &sent[sent.len() - expected_tail.len()..],
         expected_tail.as_slice(),
-        "roomy resumed request tail must match durable Replacement + suffix verbatim"
+        "roomy resumed request tail must match Replacement + suffix + baseline verbatim"
     );
 }
 
@@ -5196,11 +5231,13 @@ call(5, "loop.done")
         treat_resumed.message_origins,
         vec![
             MessageOrigin::HostInstruction,
+            // The baseline verification instruction is durable history.
+            MessageOrigin::HostInstruction,
             MessageOrigin::Assistant,
             MessageOrigin::AssistantTerminal,
         ]
     );
-    assert_eq!(treat_resumed.messages.len(), 3);
+    assert_eq!(treat_resumed.messages.len(), 4);
     assert_eq!(treat_resumed.active_request_goal(), Some(goal));
     assert!(treat_resumed.active_user_turn.is_none());
 
@@ -5324,8 +5361,15 @@ call(6, "loop.done")
     assert_eq!(atk_provider.request_count(), 2, "rejected equal-length attack must not invoke provider");
     let atk_reopened = SessionStore::open_for_resume(&sessions, "wp7_rpc_atk", &repo).unwrap();
     let atk_resumed = atk_reopened.resumed().unwrap();
-    assert_eq!(atk_resumed.message_origins, vec![MessageOrigin::AssistantTerminal]);
-    assert_eq!(atk_resumed.messages[0]["content"], json!("genuine-terminal-A1"));
+    assert_eq!(
+        atk_resumed.message_origins,
+        vec![
+            // The baseline verification instruction is durable history.
+            MessageOrigin::HostInstruction,
+            MessageOrigin::AssistantTerminal,
+        ]
+    );
+    assert_eq!(atk_resumed.messages[1]["content"], json!("genuine-terminal-A1"));
 
     // ---- 4. Persistence fault during changed accepted `llm.complete` via real subprocess ----
     let fault_report = tmp.path().join("wp7_complete_fault.json");

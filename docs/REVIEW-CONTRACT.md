@@ -7,7 +7,7 @@ request for a full architecture audit. AP-1 is ratified (2026-11-13 at
 `fcb4dbc638e32ff78253bb6c21dc5dbdeba001d0`; the R3.3 amendment is ratified).
 The repository's `CONFORMANCE.md` provides additional
 runtime contracts. The canonical AP-1 source is
-`ARCHITECTURE-POLICY.md` (AP-1, project copy); when working from a
+`ARCHITECTURE-POLICY.md` (project knowledge base); when working from a
 packet, inspect its included copy rather than assuming access to this path.
 Record any conflict or unverified assumption instead of silently resolving it.
 

@@ -494,20 +494,41 @@ impl ManagedChild {
             g.terminate();
         }
         #[cfg(not(windows))]
-        kill_tree(&mut self.child);
-        let observed = self.settle_until(deadline);
-        let mut reaped = false;
-        while Instant::now() < deadline {
-            if self.poll_exit().is_some() {
-                reaped = true;
-                break;
+        {
+            kill_tree(&mut self.child);
+            // The root zombie keeps the process group observable, and the
+            // session waiter cannot reap it while this lock is held, so the
+            // group oracle would never see the group empty. Reap the root
+            // first, then observe the group in the remaining window.
+            let mut reaped = false;
+            while Instant::now() < deadline {
+                if self.poll_exit().is_some() {
+                    reaped = true;
+                    break;
+                }
+                thread::sleep(Duration::from_millis(10));
             }
-            thread::sleep(Duration::from_millis(10));
+            if !reaped {
+                reaped = self.poll_exit().is_some();
+            }
+            return reaped && self.settle_until(deadline);
         }
-        if !reaped && self.poll_exit().is_some() {
-            reaped = true;
+        #[cfg(windows)]
+        {
+            let observed = self.settle_until(deadline);
+            let mut reaped = false;
+            while Instant::now() < deadline {
+                if self.poll_exit().is_some() {
+                    reaped = true;
+                    break;
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+            if !reaped {
+                reaped = self.poll_exit().is_some();
+            }
+            observed && reaped
         }
-        observed && reaped
     }
 }
 
@@ -1658,7 +1679,6 @@ pub(crate) mod win_pty {
         build_win_env_block, format_win_cmdline, observe_settlement, SettlementProbe, TreeGuard,
     };
 
-    const PSEUDOCONSOLE_INHERIT_CURSOR: u32 = 0x1;
     const PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE: usize = 0x0002_0016;
     const PROC_THREAD_ATTRIBUTE_JOB_LIST: usize = 0x0002_000D;
     const EXTENDED_STARTUPINFO_PRESENT: u32 = 0x0008_0000;
@@ -1777,7 +1797,15 @@ pub(crate) mod win_pty {
                     },
                     h_input,
                     h_output,
-                    PSEUDOCONSOLE_INHERIT_CURSOR,
+                    // No PSEUDOCONSOLE_INHERIT_CURSOR: it makes conhost emit an
+                    // `ESC[6n` cursor-position query at startup and wait for the
+                    // reply, and in Win32 input mode (`ESC[?9001h`, which
+                    // PowerShell 5.1's PSReadLine enables) the input pipe only
+                    // parses key records, so the reply never reaches the waiter
+                    // and the shell hangs before running anything. These
+                    // sessions are headless - there is no parent cursor worth
+                    // inheriting.
+                    0,
                     &mut hpc,
                 )
             };
@@ -2245,7 +2273,34 @@ pub(crate) fn observe_settlement(
     let elapsed = || started.elapsed().as_millis() as u64;
     #[cfg(not(windows))]
     {
-        let _ = (guard, probe);
+        let _ = guard;
+        // The probe is a test-only injection: honor it on Unix too, so the
+        // unconfirmed-settlement contract is exercised where the real oracle
+        // is the process group rather than a Job query.
+        match probe {
+            SettlementProbe::QueryFailed => {
+                return SettlementEvidence {
+                    status: SettlementStatus::Unknown,
+                    observed_active_processes: None,
+                    window_ms,
+                    observed_ms: elapsed(),
+                    reason: Some("query_failed: injected settlement failure".to_string()),
+                };
+            }
+            SettlementProbe::Stuck => {
+                while Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                return SettlementEvidence {
+                    status: SettlementStatus::Unknown,
+                    observed_active_processes: Some(1),
+                    window_ms,
+                    observed_ms: elapsed(),
+                    reason: Some("deadline_expired".to_string()),
+                };
+            }
+            SettlementProbe::Real => {}
+        }
         return SettlementEvidence {
             status: SettlementStatus::NotApplicable,
             observed_active_processes: None,

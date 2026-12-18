@@ -107,11 +107,18 @@ fn git(repo: &Path, args: &[&str]) {
 }
 
 fn fixture(repo: &Path) {
+    fixture_with_package(repo, "run-cli-fixture");
+}
+
+// A Cargo wrapper can select a shared target even after env_remove. Give
+// concurrent verifiers distinct package names so an older, edited source
+// cannot reuse another fixture's newer binary for the broken baseline.
+fn fixture_with_package(repo: &Path, package: &str) {
     fs::create_dir_all(repo.join("src")).unwrap();
     fs::write(repo.join("src/lib.rs"), "pub fn add(a: i32, b: i32) -> i32 { 0 }\n#[test]\nfn add_works() { assert_eq!(add(1, 2), 3); }\n").unwrap();
     fs::write(
         repo.join("Cargo.toml"),
-        "[package]\nname = \"run-cli-fixture\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        format!("[package]\nname = \"{package}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
     )
     .unwrap();
     fs::write(repo.join(".gitignore"), "/target\n/Cargo.lock\n").unwrap();
@@ -365,7 +372,7 @@ fn resolved_bytes(repo: &Path, identity: &serde_json::Value) -> Vec<u8> {
 fn run_publishes_generated_contract_with_exact_verifier_argv() {
     let tmp = tempfile::tempdir().unwrap();
     let repo = tmp.path().join("repo");
-    fixture(&repo);
+    fixture_with_package(&repo, "run-cli-generated");
     let profile = tmp.path().join("profile.yaml");
     fs::write(&profile, "profiles:\n  default:\n    scope_paths: [not_selected]\n    budget: {max_steps: 4, max_wall_seconds: 71.5, max_tool_seconds: 30, max_output_tokens: 2048}\n").unwrap();
     let argv = [
@@ -419,7 +426,11 @@ fn run_publishes_generated_contract_with_exact_verifier_argv() {
             "test_command": argv, "base_ref": "HEAD~0",
             "max_budget": {"max_steps": 1, "max_wall_seconds": 71.5, "max_tool_seconds": 31.25, "max_output_tokens": 2049},
             "verification": {"steps": [{"id": "verify", "command": argv, "expect": "exit_0", "discriminating": true}],
-                             "baseline_capture": ["verify"], "all_must_pass": true, "at_least_one_discriminating_improves": true}
+                             // Ordinary coding runs observe improvement but do
+                             // not require it (7a90d98): the generated contract
+                             // carries false while the receipt records the
+                             // observed transition.
+                             "baseline_capture": ["verify"], "all_must_pass": true, "at_least_one_discriminating_improves": false}
         })
     );
 }
@@ -472,7 +483,7 @@ fn invalid_effective_task_is_rejected_before_startup() {
 fn manifest_run_preserves_source_and_resolved_bytes() {
     let tmp = tempfile::tempdir().unwrap();
     let repo = tmp.path().join("repo");
-    fixture(&repo);
+    fixture_with_package(&repo, "run-cli-manifest");
     let manifest = tmp.path().join("contract.json");
     let source = br#"{ "task_id":"advanced", "goal":"Replay the task", "scope_paths":[],
       "max_budget":{"max_steps":1,"max_wall_seconds":60,"max_tool_seconds":20,"max_output_tokens":1000},
@@ -521,7 +532,7 @@ fn manifest_run_preserves_source_and_resolved_bytes() {
 fn mock_run_completes_via_the_engine_and_binds_evidence() {
     let tmp = tempfile::tempdir().unwrap();
     let repo = tmp.path().join("repo");
-    fixture(&repo);
+    fixture_with_package(&repo, "run-cli-mock");
     let out = cli()
         .env_remove("CARGO_TARGET_DIR")
         .args(["run", "--provider", "mock", "--worktree"])
@@ -706,7 +717,11 @@ fn project_instructions_follow_the_explicit_worktree_chain() {
             let journal = fs::read_to_string(id["journal_path"].as_str().unwrap()).unwrap();
             let bound = journal.lines().map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
                 .find(|entry| entry["payload"]["event"] == "prompt_context_bound").unwrap();
-            assert_eq!(bound["payload"]["prefix_sha256"], vb_agent::types::hash_json(rows));
+            // Only the system and user prefix are bound before baseline capture.
+            let (baseline, prefix) = rows.as_array().unwrap().split_last().unwrap();
+            assert_eq!(prefix.len(), 2);
+            assert_eq!(bound["payload"]["prefix_sha256"], vb_agent::types::hash_json(&serde_json::json!(prefix)));
+            assert_eq!(baseline, &serde_json::json!({"role":"user", "content":"[HOST BASELINE] Captured before any edit (setup calibration, not agent work). All verification steps exited 0."}));
         }
     }
 }

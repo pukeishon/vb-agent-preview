@@ -55,7 +55,7 @@ See [run CLI](run-cli.md) for task inputs, argv syntax, and manifest replay.
 | `--session-dir` | path | override default user-profile session directory (must resolve outside `--worktree`; defaults to `%LOCALAPPDATA%\vb-agent\sessions` on Windows, `$XDG_DATA_HOME/vb-agent/sessions` or `~/.local/share/vb-agent/sessions` on Unix) |
 | `--list-models` | — | standalone smoke check; requires `OPENAI_API_KEY` |
 
-`vb-agent plugin check <id> [--plugin-dir <dir>] [--role loop|tool|compactor|all] [--json]`
+`vb-agent plugin check <id> [--plugin-dir <dir>] [--role loop|tool|compactor|web_search|web_extract|web_browser|all] [--json]`
 validates a plugin's manifest and protocol behavior without running a task
 (exit 0 = pass, 1 = fail, 2 = usage error). It is not a run selector; it is a
 conformance gate for plugin authors. See `docs/plugin-development-playbook.md`.

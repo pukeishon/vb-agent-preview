@@ -3,6 +3,8 @@ name = "vb-agent"
 version = "0.2.0"
 edition = "2021"
 description = "Verifiable Backtrack v2 — bounded coding agent with selectable loop strategies"
+license = "Apache-2.0"
+repository = "https://github.com/pukeishon/vb-agent"
 
 [[bin]]
 name = "vb-agent"

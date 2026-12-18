@@ -5235,17 +5235,24 @@ impl Runtime {
         Ok(())
     }
 
+    /// Unknown usage consumes the allowance on bounded execution contracts.
+    /// Only General may continue past the estimated-usage sentinel; its wall,
+    /// step and tool limits still apply. Plugin status must agree with dispatch.
+    pub(crate) fn generation_budget_exhausted(&self, contract: &TaskContract) -> bool {
+        self.elapsed() >= contract.max_budget.wall_limit()
+            || self.steps >= contract.max_budget.max_steps
+            || self.tool_secs > contract.max_budget.max_tool_seconds
+            || (self.output_tokens >= contract.max_budget.max_output_tokens
+                && !(self.is_general() && self.output_unknown))
+    }
+
     /// Budgets + cancellation gate. True when the loop must stop.
     pub(crate) fn budget_exhausted(
         &mut self,
         contract: &TaskContract,
         cancel: &CancellationToken,
     ) -> bool {
-        if self.elapsed() >= contract.max_budget.wall_limit()
-            || self.steps >= contract.max_budget.max_steps
-            || (!self.output_unknown && self.output_tokens >= contract.max_budget.max_output_tokens)
-            || self.tool_secs > contract.max_budget.max_tool_seconds
-        {
+        if self.generation_budget_exhausted(contract) {
             self.record_stop_cause(StopCause::BudgetExhausted);
             return true;
         }
@@ -11955,6 +11962,7 @@ mod plugin_tool_tests {
         let receipt = rt.finish(&contract, Verdict::Incomplete, 1, 0.0, rt.output_tokens, 0.0, String::new(), None);
         assert!(receipt.used_budget.output_tokens_unknown);
     }
+
     #[test]
     fn tool_plugin_registers_schema_and_executes() {
         let tmp = tempfile::tempdir().unwrap();
@@ -12276,6 +12284,30 @@ mod recovery_tests {
             },
             base_ref: "HEAD".into(),
         }
+    }
+
+    #[test]
+    fn estimated_usage_stops_execute_before_a_second_generation() {
+        let repo = make_git_repo();
+        let mut rt = test_rt(&repo);
+        let mut task = test_contract();
+        task.verification = Some(crate::types::VerificationPlan {
+            steps: vec![crate::types::VerificationStep {
+                id: "tests".into(), command: vec!["cargo".into(), "test".into()],
+                expect: "exit_0".into(), discriminating: false,
+            }],
+            baseline_capture: vec![], all_must_pass: true,
+            at_least_one_discriminating_improves: false,
+        });
+        task.max_budget.max_steps = 2;
+        let mut call = crate::MockProvider::tool_call("r", "read_file", json!({"path":"code.rs"}));
+        call.usage.estimated = true;
+        let provider = crate::MockProvider::new(vec![call, crate::MockProvider::text("must not run")]);
+        let receipt = rt.run(&task, &provider, &CancellationToken::new());
+        assert_eq!(provider.request_count(), 1);
+        assert_eq!(receipt.used_budget.steps_used, 1);
+        assert!(receipt.used_budget.output_tokens_unknown);
+        assert_eq!(receipt.verdict, Verdict::Incomplete);
     }
 
     #[test]

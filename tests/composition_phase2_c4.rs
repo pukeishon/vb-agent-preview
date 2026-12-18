@@ -311,16 +311,19 @@ fn c4_mid_plan_spawn_failure_rolls_back_in_reverse_order() {
         &["python3", "ok.py"],
         Some(OK_SCRIPT),
     );
-    // Passes manifest validation but fails at spawn/init: the entry file is absent.
+    // Exit without replying, but only after reading the complete init frame.
+    // A missing script can close stdin before the host writes, racing EOF
+    // against a broken pipe. Keep the frame as a witness of the failure phase.
     write_tool_plugin(
         &pdir,
         "bad",
         &[("bad.cap", "1.0.0", "bad")],
         &[],
-        &["python3", "missing.py"],
+        &["python3", "-c", "import sys, pathlib; pathlib.Path('init.json').write_bytes(sys.stdin.buffer.readline())"],
         None,
     );
     let journal = worktree.join("journal.jsonl");
+    let init_path = pdir.join("bad/init.json");
     let mut rt = Engine::new(cfg(
         worktree,
         pdir,
@@ -333,6 +336,10 @@ fn c4_mid_plan_spawn_failure_rolls_back_in_reverse_order() {
         "unexpected error: {}",
         err
     );
+    let frame = fs::read(init_path).expect("bad plugin must consume init before exiting");
+    let init: Value = serde_json::from_slice(&frame).unwrap();
+    assert_eq!(init["method"], "init");
+    assert_eq!(init["params"]["plugin"]["id"], "bad");
 
     let entries = journal_entries(&journal);
     // The already-spawned `good` host is torn down and its outcome recorded.
