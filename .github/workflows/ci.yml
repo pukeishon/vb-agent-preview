@@ -28,7 +28,7 @@ jobs:
           - os: ubuntu-latest
             timeout: 15
           - os: windows-latest
-            timeout: 25
+            timeout: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -57,11 +57,11 @@ jobs:
 
       - name: Test
         if: runner.os != 'Windows'
-        run: cargo test --locked --all-targets -- --test-threads=1
+        run: cargo test --locked --no-fail-fast --all-targets -- --test-threads=1
 
       - name: Test Windows library
         if: runner.os == 'Windows'
-        run: cargo test --locked --lib -- --test-threads=2
+        run: cargo test --locked --no-fail-fast --lib -- --test-threads=2
 
       - name: Test Windows remaining targets
         if: runner.os == 'Windows'

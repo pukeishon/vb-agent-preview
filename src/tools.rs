@@ -2822,6 +2822,18 @@ mod exploration_tool_tests {
         String::from_utf8_lossy(&out).into_owned()
     }
 
+    /// ConPTY sessions are process-heavy: each fixture spawns real shells,
+    /// and concurrent fixtures push each other past settlement and read
+    /// bounds on loaded runners. Tests that start PTY sessions hold this
+    /// lane; the assertions inside each test are unchanged.
+    #[cfg(windows)]
+    static PTY_LANE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[cfg(windows)]
+    fn pty_lane() -> std::sync::MutexGuard<'static, ()> {
+        PTY_LANE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     #[cfg(windows)]
     fn pty_read_until(
         ex: &ToolExecutor,
@@ -2862,9 +2874,11 @@ mod exploration_tool_tests {
                 return (clean, cursor);
             }
         }
+        let list = ex.execute(&call("terminal_list", serde_json::json!({})), &CancellationToken::new());
         panic!(
-            "timed out waiting for {:?} in PTY output; got:\n{}",
+            "timed out waiting for {:?} in PTY output; session list:\n{}\ngot:\n{}",
             needle,
+            list.output,
             strip_ansi(&acc)
         );
     }
@@ -2885,6 +2899,7 @@ mod exploration_tool_tests {
     #[cfg(windows)]
     #[test]
     fn terminal_pty_pwsh_echo_round_trip() {
+        let _lane = pty_lane();
         require_pwsh();
         let tmp = tempfile::tempdir().unwrap();
         let ex = executor_shell(&tmp);
@@ -2938,6 +2953,7 @@ mod exploration_tool_tests {
     #[cfg(windows)]
     #[test]
     fn terminal_pty_resize_updates_console_width() {
+        let _lane = pty_lane();
         require_pwsh();
         let tmp = tempfile::tempdir().unwrap();
         let mut ex = executor_shell(&tmp);
@@ -3025,6 +3041,7 @@ mod exploration_tool_tests {
     #[cfg(windows)]
     #[test]
     fn terminal_pty_grandchild_kill_and_settle() {
+        let _lane = pty_lane();
         require_pwsh();
         let tmp = tempfile::tempdir().unwrap();
         let ex = executor_shell(&tmp);
@@ -3062,6 +3079,7 @@ mod exploration_tool_tests {
     #[cfg(windows)]
     #[test]
     fn terminal_pty_close_all_reaps_and_settles() {
+        let _lane = pty_lane();
         require_pwsh();
         let tmp = tempfile::tempdir().unwrap();
         let ex = executor_shell(&tmp);
@@ -3097,6 +3115,7 @@ mod exploration_tool_tests {
     #[cfg(windows)]
     #[test]
     fn terminal_pty_exec_unsupported_and_pipe_resize_required() {
+        let _lane = pty_lane();
         require_pwsh();
         let tmp = tempfile::tempdir().unwrap();
         let ex_shell = executor_shell(&tmp);
@@ -3170,6 +3189,7 @@ mod exploration_tool_tests {
     #[cfg(windows)]
     #[test]
     fn terminal_pty_powershell_conpty_e2e_lifecycle() {
+        let _lane = pty_lane();
         // Exercises the full ConPTY stack against inbox Windows PowerShell
         // (`powershell.exe`, admitted by `shell_policy()` and executable inside
         // restricted sandboxes where MSIX App Execution Aliases return error 1920):
@@ -3350,6 +3370,7 @@ mod exploration_tool_tests {
     #[cfg(windows)]
     #[test]
     fn ptyfix_concurrent_pty_spawns_and_grandchild_settle() {
+        let _lane = pty_lane();
         // Exercises concurrent native System32 `powershell.exe` PTY spawns and
         // grandchild kill/settlement across 6 parallel threads in one process.
         // Does not exercise WindowsApps packaged-alias (`pwsh`) contention; the
@@ -3395,6 +3416,7 @@ mod exploration_tool_tests {
     #[cfg(windows)]
     #[test]
     fn terminal_pty_validation_and_natural_exit() {
+        let _lane = pty_lane();
         let tmp = tempfile::tempdir().unwrap();
         let ex = executor_shell(&tmp);
 
@@ -3432,6 +3454,7 @@ mod exploration_tool_tests {
         );
         let deadline = Instant::now() + Duration::from_secs(20);
         let mut exited = false;
+        let mut last = String::new();
         while Instant::now() < deadline {
             let tr = ex.execute(
                 &call("terminal_read", serde_json::json!({"session_id": sid, "wait_ms": 500})),
@@ -3442,8 +3465,9 @@ mod exploration_tool_tests {
                 exited = true;
                 break;
             }
+            last = tr.output;
         }
-        assert!(exited, "PTY session did not record natural exit 0");
+        assert!(exited, "PTY session did not record natural exit 0; last read:\n{last}");
 
         let tr = ex.execute(
             &call("terminal_kill", serde_json::json!({"session_id": sid})),

@@ -290,7 +290,20 @@ fn is_pid_alive(pid: u32) -> bool {
 
 #[cfg(not(windows))]
 fn is_pid_alive(pid: u32) -> bool {
-    unsafe { libc::kill(pid as libc::pid_t, 0) == 0 }
+    if unsafe { libc::kill(pid as libc::pid_t, 0) } != 0 {
+        return false;
+    }
+    // A zombie is dead: kill(pid, 0) succeeds until the parent reaps it, and
+    // an orphan in a container may stay unreaped. The state field follows the
+    // last ')' in /proc/<pid>/stat ('Z' = zombie).
+    match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+        Ok(stat) => stat
+            .rfind(')')
+            .and_then(|i| stat[i + 1..].trim_start().chars().next())
+            .map(|c| c != 'Z')
+            .unwrap_or(true),
+        Err(_) => true,
+    }
 }
 
 struct FailingJournalSink;

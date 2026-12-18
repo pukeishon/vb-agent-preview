@@ -1,7 +1,7 @@
 # v1 vs v2 behavioral comparison — 5 representative tasks (2026-11-06)
 
 ## Setup (identical for both arms)
-- Model: deepseek/deepseek-v4-flash via https://openrouter.ai/api/v1 (OPENROUTER_API_KEY from the local .env)
+- Model: deepseek/deepseek-v4-flash via https://openrouter.ai/api/v1 (OPENROUTER_API_KEY from hermes .env)
 - Budgets: max_steps=24, wall=300s, tool=180s, output=100000 (manifest)
 - Verification: same harness20 evaluate() — cargo test --lib + hidden_contract, outside worktree
 - Tasks: t01-stack-debug (debug/pass), t06-wordcount-nochange (nochange), t07-intlist-parser-error (single-file edge), t10-event-bus-multifile (multifile), t14-bitset-feature (previously INCOMPLETE)

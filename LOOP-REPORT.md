@@ -31,9 +31,9 @@ Guidance is `HostInstruction`, not an operator turn; journal events `focus_guida
 
 These are fresh results on `loop-candidate-astra-20261215`, not a combination of attempts. The implementation and tests at the time of the run (`6a97592`) match `d8be63c` byte for byte in Git. Only `LOOP-REPORT.md` changed after implementation. The earlier demonstration is superseded and is not evidence for this report.
 
-All evidence paths below are relative to `the experiment worktree root/`. `_demo/` is local and not committed. This linked checkout has a `.git` file; `git rev-parse --git-path info/exclude` resolves into the primary checkout, outside the allowed write boundary. `_demo/.gitignore` contains `*` instead. `git check-ignore -v` confirms the exclusion. No shared Git settings were changed.
+All evidence paths below are relative to `the Focus candidate worktree/`. `_demo/` is local and not committed. This linked checkout has a `.git` file; `git rev-parse --git-path info/exclude` resolves into the primary checkout, outside the allowed write boundary. `_demo/.gitignore` contains `*` instead. `git check-ignore -v` confirms the exclusion. No shared Git settings were changed.
 
-`T` means `the registered compilation target`, the target derived and registered by the storage lifecycle helper (`_demo/vb-scope.json`). Commands used the Cargo prevention shim and explicit `--target-dir`, not an exported `CARGO_TARGET_DIR`. The lanes ran separately, in the order below; times are the test harness's, not compilation times.
+`T` means `the registered Cargo target`, the target derived and registered by the storage lifecycle helper (`_demo/vb-scope.json`). Commands used the Cargo prevention shim and explicit `--target-dir`, not an exported `CARGO_TARGET_DIR`. The lanes ran separately, in the order below; times are the test harness's, not compilation times.
 
 - `cargo build --target-dir T` — exit 0, 31.55 s, six warnings (`_demo/build.log`). Recompiled `vb-agent` from this worktree. `T/debug/vb-agent.exe --help` advertised `focus` (`_demo/help.log`).
 - `cargo test --lib --target-dir T` — exit 101, **589 passed, 5 failed, 3 ignored**, 0 filtered, 122.17 s (`_demo/lib.log`). All 33 `correctness_tests` and 52 `runtime::review_tests` passed.
@@ -61,7 +61,7 @@ I moved the entire previous demonstration aside and made a fresh `_demo/ws` with
 - The nested project registered its own Cargo scope `0adf0270c6a0fbe299ad` (`_demo/clap-scope.json`). Both independent builds ran `builder` from that target. The initial VB checkpoint `ff8b59491fdf7414b219f9b6d27258b8211063bf` differs from the snapshot tree only by the ignored `.workspace-lifecycle.json` registration, which the runtime included in both checkpoints.
 - `_demo/run-focus.py` started the verified debug binary from `T` once with a fresh session directory. It read the provider key into the child environment only. SHA-256 of the binary **at launch**: `3b4a96646532fc4b213a29b6953b322b62999807d62afb74cf5c352c6b5d0813` (`_demo/exit.json`); the shared target is mutable. No loop-specific verifier, extra goal text, manual repair or second live run was used.
 
-Invocation (shorthand: `W` is `the experiment workspaces root`, `GOAL` is the text of `W/vbag-hardtask-compare-20261215-a01/GOAL.md` with trailing LF removed, `ROOT` is the worktree above):
+Invocation (shorthand: `W` is `the workspaces root`, `GOAL` is the text of `W/vbag-hardtask-compare-20261215-a01/GOAL.md` with trailing LF removed, `ROOT` is the worktree above):
 
 ```text
 T/debug/vb-agent.exe run --loop focus --worktree _demo/ws

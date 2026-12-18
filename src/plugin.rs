@@ -2057,6 +2057,16 @@ fn kill_child_bounded(
         _ => None,
     };
 
+    // Unix containment is the process group, and the root's pid anchors it
+    // only until `try_wait` reaps the root (a reaped pid is free for reuse).
+    // Signal the group first, so a root that exits on its own cannot orphan
+    // descendants the way it would if only the root handle were observed.
+    #[cfg(unix)]
+    let group_signalled = fault.is_none() && {
+        let pid = child.id() as i32;
+        pid > 0 && unsafe { libc::kill(-pid, libc::SIGKILL) } == 0
+    };
+
     // Evaluate deadline BEFORE accepting any try_wait/reap as timely (T-C4-01).
     if Instant::now() >= deadline {
         return match fault {
@@ -2152,17 +2162,23 @@ fn kill_child_bounded(
         let pid = child.id() as i32;
         if unsafe { libc::kill(-pid, libc::SIGKILL) } != 0 {
             let err = std::io::Error::last_os_error();
-            append_err(&mut cleanup_error, format!("kill(-{}): {}", pid, err));
-            if let Err(ke) = child.kill() {
-                if let Ok(Some(st)) = child.try_wait() {
-                    return TerminateReapResult {
-                        timely_reaped: Instant::now() < deadline,
-                        observed_reaped: true,
-                        observed_exit: st.code(),
-                        cleanup_error,
-                    };
+            // When the group was already signalled at entry, ESRCH here just
+            // means it is now empty. Otherwise the tree kill is unproven and
+            // the failure is recorded (fail closed), with a direct kill as the
+            // fallback for a child that never led its own group.
+            if !(group_signalled && err.raw_os_error() == Some(libc::ESRCH)) {
+                append_err(&mut cleanup_error, format!("kill(-{}): {}", pid, err));
+                if let Err(ke) = child.kill() {
+                    if let Ok(Some(st)) = child.try_wait() {
+                        return TerminateReapResult {
+                            timely_reaped: Instant::now() < deadline,
+                            observed_reaped: true,
+                            observed_exit: st.code(),
+                            cleanup_error,
+                        };
+                    }
+                    append_err(&mut cleanup_error, format!("child.kill: {}", ke));
                 }
-                append_err(&mut cleanup_error, format!("child.kill: {}", ke));
             }
         }
         let timely = reap_until(child, deadline);
@@ -3778,11 +3794,7 @@ fn handle_service(
             Ok(json!({"messages": rt.messages()}))
         }
         "budget.status" => {
-            let exhausted = rt.steps >= contract.max_budget.max_steps
-                || rt.elapsed() >= contract.max_budget.wall_limit()
-                || rt.tool_secs > contract.max_budget.max_tool_seconds
-                || rt.output_tokens >= contract.max_budget.max_output_tokens
-                || cancel.is_cancelled();
+            let exhausted = rt.generation_budget_exhausted(contract) || cancel.is_cancelled();
             Ok(json!({
                 "steps_used": rt.steps,
                 "max_steps": contract.max_budget.max_steps,
@@ -4400,13 +4412,12 @@ mod tests {
         h_hang.set_cleanup_window_for_test(Duration::from_millis(60));
         h_hang.set_settlement_fault_for_test(SettlementFault::QueryFailed);
         let cancel_err = h_hang.kill_bounded_with_error(CallRawError::TimedOut("t/o".into()));
-        #[cfg(windows)]
+        // The injected settlement failure must be reported as unconfirmed
+        // settlement on every platform; the base error stays in the message.
         assert!(matches!(
             cancel_err,
             CallRawError::SettlementUnknown { protocol_error: false, .. }
         ));
-        #[cfg(not(windows))]
-        assert!(matches!(cancel_err, CallRawError::TimedOut(_)));
         let evs = h_hang.take_settlement_events();
         assert_eq!(evs.len(), 1);
         assert_eq!(evs[0]["event"], "plugin_settlement");

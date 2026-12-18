@@ -124,6 +124,7 @@ struct RunOut {
     receipt: vb_agent::types::Receipt,
     requests: Vec<Value>,
     tools: Vec<Value>,
+    restarted: bool,
     worktree: PathBuf,
     pkg: String,
 }
@@ -163,14 +164,16 @@ fn run(kind: LoopKind, script: Vec<CompletionResponse>, max_steps: usize) -> Run
         .map(|r| serde_json::to_value(r).unwrap())
         .collect();
     let jtext = fs::read_to_string(worktree.join("journal.jsonl")).unwrap_or_default();
+    let mut restarted = false;
     let tools = jtext
         .lines()
         .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .inspect(|e| restarted |= e["kind"] == "CHECKPOINT" && e["payload"]["label"] == "restart")
         .filter(|v| v.get("kind").and_then(|k| k.as_str()) == Some("TOOL"))
         .map(|v| v.get("payload").cloned().unwrap_or(Value::Null))
         .collect();
     std::mem::forget(repo);
-    RunOut { receipt, requests, tools, worktree, pkg }
+    RunOut { receipt, requests, tools, restarted, worktree, pkg }
 }
 
 fn norm(s: &str, wt: &Path, pkg: &str) -> String {
@@ -251,6 +254,28 @@ fn norm(s: &str, wt: &Path, pkg: &str) -> String {
         out2.push_str(rest2);
         out = out2;
     }
+    // libtest per-binary wall time in "test result: ... finished in 0.02s" is
+    // scheduling noise: the two paired runs execute the same fixture twice, so
+    // the float can never be expected to match. Only a numeric timing token is
+    // replaced; surrounding text is kept.
+    let mut out4 = String::new();
+    let mut rest4 = out.as_str();
+    while let Some(p) = rest4.find("finished in ") {
+        out4.push_str(&rest4[..p + "finished in ".len()]);
+        let after = &rest4[p + "finished in ".len()..];
+        let num: usize = after
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == '.')
+            .count();
+        if num > 0 && after[num..].starts_with('s') {
+            out4.push_str("<T>s");
+            rest4 = &after[num + 1..];
+        } else {
+            rest4 = after;
+        }
+    }
+    out4.push_str(rest4);
+    out = out4;
     // panic thread ids are per-run nondeterministic.
     let mut res = String::new();
     let mut rest = out.as_str();
@@ -394,26 +419,31 @@ fn multi_tool_batch_ordering_identical() {
 
 #[test]
 fn late_verifier_feedback_in_next_request_identical() {
-    // Two tool-free finishes against failing verification: the host pushes
-    // verifier feedback after each; the second request must carry that
-    // feedback identically on both paths (modulo cargo thread ids).
+    // The second identical failure restarts the checkpoint, not the step
+    // budget. Neither route may dispatch a third request after the restart.
     let script = || -> Vec<CompletionResponse> {
         vec![MockProvider::text("attempt one"), MockProvider::text("attempt two")]
     };
     let a = run(LoopKind::React, script(), 2);
     let b = run(LoopKind::Plugin("poc-react-loop".into()), script(), 2);
-    assert_eq!(a.requests.len(), 2);
-    assert_eq!(b.requests.len(), 2);
-    assert_eq!(a.receipt.verdict, b.receipt.verdict);
-    assert_eq!(a.receipt.verdict, Verdict::Incomplete);
+    for run in [&a, &b] {
+        assert_eq!(run.requests.len(), 2);
+        assert_eq!(run.receipt.used_budget.steps_used, 2);
+        assert_eq!(run.receipt.verdict, Verdict::Incomplete);
+        assert!(run.restarted, "a failed restore or early stop must not satisfy the two-request check");
+
+        let second = run.requests[1]["messages"].as_array().unwrap();
+        let feedback = second.last().unwrap();
+        assert_eq!(feedback["role"], "user");
+        let content = feedback["content"].as_str().unwrap();
+        assert!(content.starts_with("[UNTRUSTED verifier output FAIL]"));
+        assert!(content.contains("test tests::add_works ... FAILED"));
+    }
     for i in 0..2 {
         let ma = a.requests[i].get("messages").cloned().unwrap_or(Value::Null);
         let mb = b.requests[i].get("messages").cloned().unwrap_or(Value::Null);
         assert_eq!(norm(&ma.to_string(), &a.worktree, &a.pkg), norm(&mb.to_string(), &b.worktree, &b.pkg), "req {i} normalized messages");
     }
-    // The second request carries verifier feedback on both paths.
-    let second = a.requests[1].get("messages").and_then(|m| m.as_array()).cloned().unwrap_or_default();
-    assert!(second.iter().any(|m| m.get("content").and_then(|v| v.as_str()).is_some_and(|s| s.contains("verifier"))), "verifier feedback must reach the model on the next turn");
 }
 
 #[test]

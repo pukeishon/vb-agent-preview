@@ -1,8 +1,8 @@
 # vb-agent plugin protocol (EXPERIMENTAL)
 
 Status: **experimental**. This protocol is not frozen. It will change while it
-remains experimental. The `loop`, `tool`, `compactor` (opt-in, §8), `web_search`,
-and `web_extract` (§9) roles are implemented; `hook` and `provider` remain
+remains experimental. The `loop`, `tool`, `compactor` (opt-in, §8), `web_search`, `web_extract` (§9) and
+`web_browser` (§9b) roles are implemented; `hook` and `provider` remain
 reserved. Do not build long-lived integrations against it yet.
 
 This document is the complete public contract for vb-agent plugins. If
@@ -50,7 +50,7 @@ my-plugin/
 | `id` | Unique plugin id. Directory name should match it. |
 | `version` | Plugin's own version string (free-form). |
 | `protocol_version` | Wire protocol version. Must be `"1"`; the host refuses anything else. |
-| `roles` | Roles this plugin implements. `"loop"`, `"tool"`, `"compactor"`, `"web_search"`, and `"web_extract"` are dispatched by the host. `"hook"`, `"provider"` are reserved names (see §8–§9). |
+| `roles` | Roles this plugin implements. `"loop"`, `"tool"`, `"compactor"`, `"web_search"`, `"web_extract"`, and `"web_browser"` are dispatched by the host. `"hook"`, `"provider"` are reserved names (see §8–§9). |
 | `backend` | Must be `"subprocess"`. Other values are refused. |
 | `entry.command` | argv for the entry program. `command[0]` is resolved relative to the plugin directory if it contains a path separator; arguments that are files inside the plugin directory are hashed for identity (see §10). |
 | `api_key_env` | Optional (string or array of env var names matching `[A-Za-z_][A-Za-z0-9_]*`; names only, never secret values). For `web_search`/`web_extract` plugins, passed through **only** to the selected plugin that declares them, never to other plugins, and never bypassing host LLM `secret_envs` or `DEFAULT_SECRET_ENVS` (`OPENAI_API_KEY`). Validated whenever non-empty. |

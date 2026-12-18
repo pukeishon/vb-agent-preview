@@ -359,6 +359,10 @@ pub fn default_env_allowlist() -> Vec<String> {
         "USERPROFILE",
         "APPDATA",
         "LOCALAPPDATA",
+        // PowerShell's module-analysis cache location: without it, 5.1
+        // rebuilds the cache on startup, which takes long enough in a hosted
+        // runner (AV-scanned module scan) that shell sessions look hung.
+        "PSModuleAnalysisCachePath",
         "ALLUSERSPROFILE",
         "USERNAME",
         "HOME",
