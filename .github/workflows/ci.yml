@@ -47,6 +47,12 @@ jobs:
           # flaky gate cannot keep every subsequent run cold.
           cache-on-failure: true
 
+      - name: Exclude Cargo target from Defender scanning (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        continue-on-error: true
+        run: Add-MpPreference -ExclusionPath "${{ github.workspace }}\target"
+
       - name: Format check (advisory until the accepted baseline is formatted)
         continue-on-error: true
         run: cargo fmt --all -- --check
@@ -63,18 +69,78 @@ jobs:
         if: runner.os == 'Windows'
         run: cargo test --locked --no-fail-fast --lib -- --test-threads=2
 
-      - name: Test Windows remaining targets
-        if: runner.os == 'Windows'
+  # The remaining Windows targets used to run serially in one step (~25 min).
+  # Sharding them across separate runners keeps every shard at
+  # --test-threads=1, so the serial process-lifecycle guarantee is unchanged:
+  # parallelism happens only across machines, never inside a test binary.
+  windows-targets:
+    name: test (windows-latest, ${{ matrix.shard }})
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [process-lifecycle, web-and-config, composition-and-memory]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          # Shared across the shards so each one reuses the same compiled
+          # dependency artifacts instead of saving three divergent caches.
+          shared-key: windows-targets
+
+      - name: Exclude Cargo target from Defender scanning (Windows)
+        shell: pwsh
+        continue-on-error: true
+        run: Add-MpPreference -ExclusionPath "${{ github.workspace }}\target"
+
+      - name: Test Windows targets
         shell: pwsh
         run: |
-          # Keep process-lifecycle integration tests serial. Select benchmark
-          # targets by name if present; --benches would also repeat the lib.
-          $metadata = cargo metadata --locked --no-deps --format-version 1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $targets = ($metadata | ConvertFrom-Json).packages.targets
-          $selection = @('--bins', '--test', '*', '--examples')
-          if ($targets | Where-Object { $_.kind -contains 'bench' }) {
-            $selection += @('--bench', '*')
+          $targets = switch ('${{ matrix.shard }}') {
+            'process-lifecycle' {
+              @('--test', 'provider_http', '--test', 'plugin_loop', '--test', 'run_cli',
+                '--test', 'headless_cli', '--test', 'session_persistence', '--test', 'integration',
+                '--test', 'memory_cli', '--test', 'interactive_runtime', '--test', 'j2_empty_plan_cli')
+            }
+            'web-and-config' {
+              @('--test', 'web_w1_conformance', '--test', 'web_w2_conformance',
+                '--test', 'web_w3_conformance', '--test', 'web_w4_conformance',
+                '--test', 'web_w4_playwright_live', '--test', 'config_validation',
+                '--test', 'command_corrections', '--test', 'assistant_state',
+                '--test', 'cross_capability')
+            }
+            'composition-and-memory' {
+              @('--test', 'composition_config_registration', '--test', 'composition_h1_loop_deps',
+                '--test', 'composition_phase1', '--test', 'composition_phase2_c2',
+                '--test', 'composition_phase2_c2_remediation', '--test', 'composition_phase2_c4',
+                '--test', 'composition_phase2_c4_remediation', '--test', 'composition_phase3_c6',
+                '--test', 'composition_phase4_c5', '--test', 'composition_remediation',
+                '--test', 'memory_learning', '--test', 'siwc_auth', '--test', 'sol_consolidation',
+                '--test', 'strategy_policy', '--test', 'task_recovery', '--test', 'plugin_check',
+                '--test', 'plugin_tool', '--test', 'request_equivalence', '--test', 'loop_equivalence',
+                '--test', 'journal_j1_remediation', '--test', 'stage1_compactor',
+                '--test', 'stage2_compactor', '--test', 'general_plugin',
+                '--bins', '--examples')
+            }
           }
-          cargo test --locked --no-fail-fast @selection -- --test-threads=1
+          # Bench targets are optional: select them by name if present; --benches
+          # would also repeat the lib. Only the shard that owns them runs them.
+          if ('${{ matrix.shard }}' -eq 'composition-and-memory') {
+            $metadata = cargo metadata --locked --no-deps --format-version 1
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if (($metadata | ConvertFrom-Json).packages.targets | Where-Object { $_.kind -contains 'bench' }) {
+              $targets += @('--bench', '*')
+            }
+          }
+          cargo test --locked --no-fail-fast @targets -- --test-threads=1
           exit $LASTEXITCODE
