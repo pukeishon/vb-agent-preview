@@ -3,7 +3,7 @@
 This branch is a sanitized, history-free preview of VB-Agent for independent review.
 It is **not a release**, not `main`, and not a contest submission.
 
-- Source: integrated `correctness-20261109` at `4c95d77beec4da395f1acc03f9b355da55ad0cf1` (2026-12-16).
+- Source: integrated `correctness-20261109` at `ec884cc` (2026-12-16).
 - License: Apache-2.0 (see `LICENSE`).
 - Contents: the complete source tree at that commit, plus a public `AGENTS.md`,
   `docs/INDEX.md`, `docs/VISION.md`, `docs/ARCHITECTURE.md`, `docs/COMPACTION.md`

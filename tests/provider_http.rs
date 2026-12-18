@@ -970,6 +970,14 @@ profiles:
 fn pc5_cli_three_request_http_witness() {
     use vb_agent::session::SessionStore;
 
+    // Report usage the way a real provider would for this seeded transcript
+    // (~15 KB of message content, i.e. >= 3.8k tokens even under the runtime's
+    // 4-chars/token heuristic, plus tool schemas and JSON framing). A 100-token
+    // claim anchored the compaction trigger far below the 5000-token budget, so
+    // the progressive-summary fork never fired. 6000 keeps the first request's
+    // heuristic estimate (~3.8k) under the budget while the second request's
+    // anchored estimate (6000 + the tool round) crosses it.
+    const PROMPT_TOKENS: u64 = 6000;
     fn chat_text(text: &str) -> String {
         json!({
             "choices": [{"message": {"role": "assistant", "content": text}, "finish_reason": "stop"}],
@@ -986,7 +994,7 @@ fn pc5_cli_three_request_http_witness() {
                 }]},
                 "finish_reason": "tool_calls"
             }],
-            "usage": {"prompt_tokens": 100, "completion_tokens": 10}
+            "usage": {"prompt_tokens": PROMPT_TOKENS, "completion_tokens": 10}
         })
         .to_string()
     }
