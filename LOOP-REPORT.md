@@ -323,7 +323,7 @@ Arms: **A** `flow`; **B** `flow` plus one instruction-matched static guidance li
 **W** `worker`. Each task was verified red at the patched base before the arms
 (clap 2/2, fd 1/1, ripgrep 2/2 named target tests failing).
 
-| Task | Arm | Receipt | Seal | Target tests | Patch lines (gold) | Steps | Wall s | Out tok | In tok | Cached tok | Tools | Trunc |
+| Task | Arm | Receipt | Seal | Target tests | Patch lines (gold) | Steps | Wall s | Out tok | In tok | Cached tok | Tools (run) | Trunc (run) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | clap-5527 | A | `COMPLETE` | yes | 2/2 | 2 (2) | 13 | 253.9 | 3,242 | 210,772 | 175,616 | 23 | 0 |
 | clap-5527 | B | `COMPLETE` | yes | 2/2 | 2 (2) | 22 | 152.8 | 3,729 | 388,413 | 354,560 | 36 | 0 |
@@ -335,7 +335,8 @@ Arms: **A** `flow`; **B** `flow` plus one instruction-matched static guidance li
 | ripgrep-2209 | B | `COMPLETE` | yes | 2/2 | 109 (70) | 41 | 257.6 | 12,173 | 1,263,092 | 1,170,176 | 44 | 19 |
 | ripgrep-2209 | W | `INCOMPLETE` | no (environment) | 2/2 | 70 (70) | 42 | 401.2 | 10,915 | 1,321,029 | 1,238,144 | 45 | 12 |
 
-Aggregate:
+Aggregate (in the aggregate tables, `mean` is the per-task mean with one run per task;
+`total` is the sum across the tasks in that table):
 
 | Metric (n=3 tasks/arm) | A `flow` | B `flow`+static | W `worker` |
 |---|---|---|---|
@@ -347,8 +348,8 @@ Aggregate:
 | Input tokens, mean | 430,448.7 | 614,948.3 | 843,419.7 |
 | Cached tokens, mean | 357,973.3 | 566,528.0 | 771,584.0 |
 | First edit step, mean | 12.0 | 17.0 | 17.3 |
-| Tool calls, total | 78 | 104 | 114 |
-| Context truncations, total | 11 | 19 | 26 |
+| Tool calls, total across tasks | 78 | 104 | 114 |
+| Context truncations, total across tasks | 11 | 19 | 26 |
 | Advice omitted, total | 0 | 0 | 0 |
 
 Matched two-task subset, excluding ripgrep-2209 from **all three** arms because its
@@ -359,13 +360,13 @@ Worker run was environment-invalid:
 | Sealed `COMPLETE` | 2/2 | 2/2 | 2/2 |
 | Target tests correct post-run | 2/2 tasks | 2/2 tasks | 2/2 tasks |
 | Steps, mean | 17.5 | 17.5 | 23.5 |
-| Wall s, mean | 191.6 | 116.0 | 208.6 |
+| Wall s, mean | 191.5 | 116.0 | 208.6 |
 | Output tokens, mean | 4,640 | 3,069 | 6,253 |
 | Input tokens, mean | 481,841 | 290,877 | 604,615 |
 | Cached tokens, mean | 408,256 | 264,704 | 538,304 |
 | First edit step, mean | 12.0 | 14.5 | 16.0 |
-| Tool calls, total | 55 | 60 | 69 |
-| Context truncations, total | 10 | 0 | 14 |
+| Tool calls, total across tasks | 55 | 60 | 69 |
+| Context truncations, total across tasks | 10 | 0 | 14 |
 
 On the matched subset A and B tie on steps (17.5) while B uses fewer tokens and less wall
 time; W costs more on every axis. n=2 per arm: descriptive, not a ranking.

@@ -75,8 +75,8 @@ target tests were checked independently after each run.
 | Output tokens, mean | 4,551 | 6,104 | 7,807 |
 | Input tokens, mean | 430,449 | 614,948 | 843,420 |
 | Cached input tokens, mean | 357,973 | 566,528 | 771,584 |
-| Tool calls, total | 78 | 104 | 114 |
-| Context truncations, total | 11 | 19 | 26 |
+| Tool calls, total across tasks | 78 | 104 | 114 |
+| Context truncations, total across tasks | 11 | 19 | 26 |
 
 \* The missing worker seal is one environment-invalid run: the verifier's test step was
 refused by a storage guard, not by the loop; its patch still passed the target tests.
@@ -89,12 +89,12 @@ ripgrep-2209 from **all three** arms (clap-5527 + fd-590), so every arm sees the
 | Sealed `COMPLETE` | 2/2 | 2/2 | 2/2 |
 | Target tests correct post-run | 2/2 tasks | 2/2 tasks | 2/2 tasks |
 | Steps, mean | 17.5 | 17.5 | 23.5 |
-| Wall seconds, mean | 191.6 | 116.0 | 208.6 |
+| Wall seconds, mean | 191.5 | 116.0 | 208.6 |
 | Output tokens, mean | 4,640 | 3,069 | 6,253 |
 | Input tokens, mean | 481,841 | 290,877 | 604,615 |
 | Cached input tokens, mean | 408,256 | 264,704 | 538,304 |
-| Tool calls, total | 55 | 60 | 69 |
-| Context truncations, total | 10 | 0 | 14 |
+| Tool calls, total across tasks | 55 | 60 | 69 |
+| Context truncations, total across tasks | 10 | 0 | 14 |
 
 **Two kinds of comparison.** The A/B/W matrix is a *mechanism-isolation* experiment, not a
 race between three independent algorithms: A and B are the same Flow algorithm with and
