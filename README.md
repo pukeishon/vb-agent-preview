@@ -37,6 +37,106 @@ same goal and a final retention check that forbids re-reading. Arm 1 ran with au
 
 Full records, sanitized session evidence and reproduction scripts: [contextmax/RUN-NOTE.md](contextmax/RUN-NOTE.md).
 
+## Agent Loop Experiments
+
+The agent loop is a seam, not the agent. A loop is a decision policy; the host runtime still
+owns budgets, tool admission, review, verification, durable journaling and the completion
+seal. Swapping the loop changes *how* the agent decides, not the security policy or the
+evidence required to finish. That is the property these experiments test.
+
+**Loop lineup.** "Available" means selectable in this preview snapshot. "Opt-in" and
+"Experimental" are development-line loops documented for context; they are not part of the
+stable surface.
+
+| Loop | Status | Decision policy |
+|---|---|---|
+| `react` | Available | Flat complete -> dispatch tools -> repeat. Default in this preview. |
+| `focus` | Available, provisional | ReAct-shaped and review-aware: at most one targeted hint per batch, trailing calls cut after a failed edit, no extra plan phase or reviewer. |
+| `single` | Available | Strategy-policy v1 root for strict single-shot profiles. |
+| `plugin:<id>` | Available | External loop over the plugin protocol, under the same host invariants. |
+| `flow` | Opt-in | Serial, effect-aware strategy: keeps independent observations after a failure, defers later dependent effects, and trusts only the host's settlement. |
+| `worker` | Experimental | Advisory edit-cycle tracking (read streak, reproduce, patch, verify). Advice can never block a tool call or a finish proposal. |
+| `focus-reviewer`, `focus-reviewer-relaxed` | Experimental | Explicit review state machine: contract -> impact map -> hypotheses -> investigate -> adjudicate -> submit verdict. Strict enforces the phase order; relaxed proposes finish on a visible verdict fence. No phase grants tool authority. |
+
+### Latest tournament: 3 tasks x 3 arms
+
+Same binary, model, compactor, context budget and step/wall/tool/output limits in every
+arm; fresh clone per run; each re-run arm with its own Cargo target directory. Arms:
+**A** `flow` (control), **B** `flow` plus an instruction-matched static line (control for
+"more guidance"), **W** `worker` (treatment). Every task was baseline-red before the arms;
+target tests were checked independently after each run.
+
+| Metric (n=3 tasks/arm) | A `flow` | B `flow`+static | W `worker` |
+|---|---|---|---|
+| Sealed `COMPLETE` | 3/3 | 3/3 | 2/3* |
+| Target tests correct post-run | 3/3 tasks (5/5 tests) | 3/3 tasks (5/5 tests) | 3/3 tasks (5/5 tests) |
+| Steps, mean | 17.0 | 25.3 | 29.7 |
+| Wall seconds, mean | 184.4 | 163.2 | 272.8 |
+| Output tokens, mean | 4,551 | 6,104 | 7,807 |
+| Input tokens, mean | 430,449 | 614,948 | 843,420 |
+| Cached input tokens, mean | 357,973 | 566,528 | 771,584 |
+| Tool calls, total | 78 | 104 | 114 |
+| Context truncations, total | 11 | 19 | 26 |
+
+\* The missing worker seal is one environment-invalid run: the verifier's test step was
+refused by a storage guard, not by the loop; its patch still passed the target tests.
+
+Because that run is not a loop measurement, the matched two-task subset below excludes
+ripgrep-2209 from **all three** arms (clap-5527 + fd-590), so every arm sees the same tasks:
+
+| Metric (n=2 tasks/arm) | A `flow` | B `flow`+static | W `worker` |
+|---|---|---|---|
+| Sealed `COMPLETE` | 2/2 | 2/2 | 2/2 |
+| Target tests correct post-run | 2/2 tasks | 2/2 tasks | 2/2 tasks |
+| Steps, mean | 17.5 | 17.5 | 23.5 |
+| Wall seconds, mean | 191.6 | 116.0 | 208.6 |
+| Output tokens, mean | 4,640 | 3,069 | 6,253 |
+| Input tokens, mean | 481,841 | 290,877 | 604,615 |
+| Cached input tokens, mean | 408,256 | 264,704 | 538,304 |
+| Tool calls, total | 55 | 60 | 69 |
+| Context truncations, total | 10 | 0 | 14 |
+
+**Two kinds of comparison.** The A/B/W matrix is a *mechanism-isolation* experiment, not a
+race between three independent algorithms: A and B are the same Flow algorithm with and
+without one static instruction, and W swaps the decision mechanism for Worker's advisory
+edit cycle. Its purpose is attribution - does extra guidance explain a difference, or does
+the mechanism? The *direct algorithm comparisons* are the separate experiments where
+independently implemented loops meet a common host: ReAct vs Codex-derived, the four-loop
+campaign, Flow vs Focus, Flow vs Worker in fix mode, and Flow vs Focus-Reviewer. Those
+answer "which algorithm, at what cost?" and carry the n=1 limitation most heavily.
+
+What the matrix supports, and what it does not:
+
+- Correctness saturated: every isolated run produced a patch that passes the target tests.
+- The instruction-matched static line changed nothing measurable: A and B patches were
+  byte-identical on all three tasks.
+- `worker` produced the most economical patches (exact gold on one task, gold on the other
+  two) but used more steps, tool calls and context.
+- Sealed rates and means differ by single runs. **No loop is shown superior.** Four
+  first-pass arms were invalidated by a host baseline-capture anomaly and re-run; see
+  [LOOP-REPORT.md](LOOP-REPORT.md#6-invalidated-runs).
+
+### Earlier loop evidence
+
+These are the comparisons that established the seam as worth keeping. They are matched
+on task, host, model and budgets where noted; they are exploratory, not powered studies.
+
+| Experiment | Setup | Result |
+|---|---|---|
+| Matched pair, 2026-11-11 | ripgrep-2209, DeepSeek V4.1 Flash, same host/tools/verifier/budgets | ReAct 50 steps / 68 tool calls / 702.9 s / 2.10 M prompt, `INCOMPLETE`; Codex-derived 24 / 34 / 410.8 s / 0.88 M, `COMPLETE`. Both patches correct. |
+| Five-arm screen, 2026-12-15 | clap-5520, Savant, 5 loops x 2 reps | 10/10 completed and fixed; 11-44 steps, 102-305 s. ReAct had the widest spread; Focus and Codex-derived were within noise. |
+| Four-loop campaign, 2026-12-15 | 4 loops x 2 models on clap-5520 and ripgrep-2209, 1 rep/cell | 12/12 correct. Ranking was not stable across tasks; changing model moved steps 1.4-1.9x and prompt tokens up to 4.1x, more than changing loop. |
+| Injection-only loops | Five prompt-injection variants (reminder, plan-execute-verify, stateful, LivePlan-lite, PAUSE-lite) | None moved never-edit stagnation. "Injection loops do not create commitment." |
+
+What this supports: the same runtime, tools, verifier, journal and seal run unchanged
+across native loops and an external plugin loop; loop choice measurably changes steps,
+tokens and wall time; and structural mechanisms (ordered dispatch, forced review
+evidence, fail-stop) changed outcomes where prompt-only guidance did not. What it does
+not support: a general loop ranking, or that more structure improves the seal rate.
+
+Full methodology, per-task rows, controls, invalidated runs and limitations:
+[LOOP-REPORT.md](LOOP-REPORT.md).
+
 ## Why it is different
 
 Most coding agents let the model decide when it is done. VB-Agent separates the two:
@@ -109,7 +209,9 @@ vb-agent run --worktree . --goal "..." --headless --approval-mode full --verify 
 
 Global options worth knowing: `--config <file>`, `--profile <name>`, `--loop <react|focus|single|plugin:<id>>`,
 `--compactor <truncate|trace-fold|progressive-summary|plugin:<id>>`, `--session-dir <dir>`,
-`--resume <id>`, `--continue`, `--no-session`, `--json`.
+`--resume <id>`, `--continue`, `--no-session`, `--json`. The development line adds the
+opt-in `flow` strategy and the experimental `worker` and `focus-reviewer` loops (see
+[Agent Loop Experiments](#agent-loop-experiments)).
 
 ## Configuration
 
@@ -145,7 +247,10 @@ to finish; it can never declare itself finished.
 
 Loops coexist because they are different decision policies over the same runtime: `react`
 (default, general), `focus` (review-aware coding loop, provisional), `single` (strategy-policy
-root), and `plugin:<id>`. Compactors coexist because they trade exactness against compression:
+root), and `plugin:<id>`. The development line adds `flow` (serial, effect-aware strategy),
+`worker` (advisory edit-cycle tracking) and `focus-reviewer` (explicit review state machine);
+all three stay opt-in or experimental and run under the same host invariants. Compactors
+coexist because they trade exactness against compression:
 `truncate` (default), `trace-fold` (deterministic, exact recovery), `progressive-summary`
 (model-written summaries), and `plugin:<id>`. Select with `--loop` / `--compactor` /
 `--tool-plugin`, or `loop` / `compactor` / `tool_plugins` in config; CLI beats config. Compactor
